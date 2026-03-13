@@ -15,7 +15,8 @@
     grammar3: ['Where', 'How old', 'What', 'Who', 'When', 'How'],
     vocab4: ['D', 'F', 'A', 'E', 'B', 'C'],
     vocab5: ['woman', 'girl', 'son', 'child', 'family', 'parents', 'husband'],
-    vocab6: ['fourteen', 'seventy-nine', 'twenty', 'eleven', 'ninety', 'forty-three', 'thirty-one'],
+    // Только дописываемая часть (missing letters)
+    vocab6: ['teen', 'seventy', 'enty', 'even', 'nety', 'forty', 'thirty'],
     howto7: ['How', "I'm", 'day', 'is', 'your', 'Not', 'your', 'time', 'for', 'See'],
     readingTf: ['F', 'T', 'T', 'T', 'F'],
     readingMatch: ['E', 'A', 'B', 'D', 'C'],
@@ -37,6 +38,19 @@
     'rc-1', 'rc-2', 'rc-3', 'rc-4', 'rc-5'
   ];
 
+  const correctAnswersFlat = [].concat(
+    ANSWERS.grammar1,
+    ANSWERS.grammar2,
+    ANSWERS.grammar3,
+    ANSWERS.vocab4,
+    ANSWERS.vocab5,
+    ANSWERS.vocab6,
+    ANSWERS.howto7,
+    ANSWERS.readingTf,
+    ANSWERS.readingMatch,
+    ANSWERS.readingCorrect
+  );
+
   const correctAnswersDisplay = [
     'Are you from the USA?',
     'Where are my bags?',
@@ -49,7 +63,7 @@
     'Where', 'How old', 'What', 'Who', 'When', 'How',
     '1 new→D old', '2 big→F small', '3 easy→A difficult', '4 good→E bad', '5 happy→B sad', '6 hot→C cold',
     'woman', 'girl', 'son', 'child', 'family', 'parents', 'husband',
-    'fourteen', 'seventy-nine', 'twenty', 'eleven', 'ninety', 'forty-three', 'thirty-one',
+    'teen (fourteen)', 'seventy (seventy-nine)', 'enty (twenty)', 'even (eleven)', 'nety (ninety)', 'forty (forty-three)', 'thirty (thirty-one)',
     'How', "I'm", 'day', 'is', 'your', 'Not', 'your', 'time', 'for', 'See',
     'Anna is Australian. — False',
     'Jon is a police officer. — True',
@@ -68,6 +82,36 @@
     "Who's → Where's"
   ];
 
+  const correctAnswersShort = [].concat(
+    ANSWERS.grammar1,
+    ANSWERS.grammar2,
+    ANSWERS.grammar3,
+    ['D', 'F', 'A', 'E', 'B', 'C'],
+    ANSWERS.vocab5,
+    ANSWERS.vocab6,
+    ANSWERS.howto7,
+    ANSWERS.readingTf,
+    ANSWERS.readingMatch,
+    ['your', 'How old', 'his', 'and', "Where's"]
+  );
+
+  const sectionThemes = [
+    '1. Порядок слов в предложении',
+    '2. Притяжательные местоимения',
+    '3. Вопросительные слова',
+    '4. Прилагательные: антонимы',
+    '5. Лексика: семья',
+    '6. Числа',
+    '7. Диалог How to …',
+    '8. Reading comprehension',
+    '9. Reading comprehension',
+    '10. Исправление ошибок'
+  ];
+
+  const STORAGE_KEY = 'u2b-form';
+  let saveFormTimeout = null;
+  const SAVE_DELAY_MS = 400;
+
   const toastEl = document.getElementById('result-toast');
   const checkBtn = document.getElementById('check-btn');
   const nameInput = document.getElementById('user-name');
@@ -83,6 +127,71 @@
     }
     const el = document.querySelector('.test-section [name="' + name + '"]');
     return el ? (el.value || '') : '';
+  }
+
+  function setFieldValue(name, value) {
+    if (name === 'user-name') {
+      if (nameInput) nameInput.value = value || '';
+      return;
+    }
+    if (name.indexOf('tf-') === 0) {
+      document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) {
+        r.checked = r.value === value;
+      });
+      return;
+    }
+    const el = document.querySelector('.test-section [name="' + name + '"]');
+    if (el) el.value = value || '';
+  }
+
+  function saveFormToStorage() {
+    try {
+      const data = { 'user-name': nameInput ? nameInput.value : '' };
+      questionNames.forEach(function (name) {
+        data[name] = getFieldValue(name);
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {
+      console.warn('Не удалось сохранить форму', e);
+    }
+  }
+
+  function loadFormFromStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (data['user-name'] !== undefined) setFieldValue('user-name', data['user-name']);
+      questionNames.forEach(function (name) {
+        if (data[name] !== undefined && data[name] !== '') setFieldValue(name, data[name]);
+      });
+    } catch (e) {
+      console.warn('Не удалось загрузить форму', e);
+    }
+  }
+
+  function scheduleSaveForm() {
+    if (saveFormTimeout) clearTimeout(saveFormTimeout);
+    saveFormTimeout = setTimeout(function () {
+      saveFormTimeout = null;
+      saveFormToStorage();
+    }, SAVE_DELAY_MS);
+  }
+
+  function clearFormAndStorage() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {}
+    setFieldValue('user-name', '');
+    questionNames.forEach(function (name) {
+      setFieldValue(name, '');
+    });
+    clearFeedback();
+    if (scoreDisplay) {
+      scoreDisplay.classList.add('hidden');
+      scoreDisplay.textContent = '';
+    }
+    showToast('Форма очищена', 'info');
   }
 
   function isAllFilled() {
@@ -223,14 +332,15 @@
   }
 
   function checkVocab6() {
+    // Дописываемая часть; для составных — с дефисом или без
     const alternatives = [
-      ['fourteen', '14'],
-      ['seventy-nine', 'seventy nine'],
-      ['twenty'],
-      ['eleven', '11'],
-      ['ninety', '90'],
-      ['forty-three', 'forty three'],
-      ['thirty-one', 'thirty one']
+      ['teen'],
+      ['seventy', 'seventy-', 'seventy '],
+      ['enty'],
+      ['even'],
+      ['nety'],
+      ['forty', 'forty-', 'forty '],
+      ['thirty', 'thirty-', 'thirty ']
     ];
     let score = 0;
     for (let i = 0; i < 7; i++) {
@@ -302,64 +412,47 @@
     return score;
   }
 
-  function isAnswerCorrect(name, userVal) {
-    if (name.indexOf('w1-') === 0) {
-      const i = parseInt(name.replace('w1-', ''), 10) - 1;
-      return answersMatch(userVal, ANSWERS.grammar1[i], true);
-    }
-    if (name.indexOf('g2-') === 0) {
-      const i = parseInt(name.replace('g2-', ''), 10) - 1;
-      return userVal === ANSWERS.grammar2[i];
-    }
-    if (name.indexOf('g3-') === 0) {
-      const i = parseInt(name.replace('g3-', ''), 10) - 1;
-      return userVal === ANSWERS.grammar3[i];
-    }
-    if (name.indexOf('match4-') === 0) {
-      const i = parseInt(name.replace('match4-', ''), 10) - 1;
-      return userVal === ANSWERS.vocab4[i];
-    }
-    if (name.indexOf('v5-') === 0) {
-      const i = parseInt(name.replace('v5-', ''), 10) - 1;
-      return answersMatch(userVal, ANSWERS.vocab5[i], true);
-    }
-    if (name.indexOf('v6-') === 0) {
-      const opts = [['fourteen', '14'], ['seventy-nine', 'seventy nine'], ['twenty'], ['eleven', '11'], ['ninety', '90'], ['forty-three', 'forty three'], ['thirty-one', 'thirty one']];
-      const i = parseInt(name.replace('v6-', ''), 10) - 1;
-      return opts[i] && opts[i].some(function (opt) { return normalizeText(userVal) === normalizeText(opt); });
-    }
-    if (name.indexOf('c7-') === 0) {
-      const i = parseInt(name.replace('c7-', ''), 10) - 1;
-      return userVal === ANSWERS.howto7[i];
-    }
-    if (name.indexOf('tf-') === 0) {
-      const i = parseInt(name.replace('tf-', ''), 10) - 1;
-      return userVal === ANSWERS.readingTf[i];
-    }
-    if (name.indexOf('matchR-') === 0) {
-      const i = parseInt(name.replace('matchR-', ''), 10) - 1;
-      return userVal === ANSWERS.readingMatch[i];
-    }
-    if (name.indexOf('rc-') === 0) {
-      const opts = [['your'], ['how old'], ['his'], ['and'], ["where's", 'where is']];
-      const i = parseInt(name.replace('rc-', ''), 10) - 1;
-      return opts[i] && opts[i].some(function (opt) { return normalizeText(userVal) === opt; });
-    }
-    return false;
-  }
-
   function collectErrors() {
     const errors = [];
-    for (let idx = 0; idx < questionNames.length; idx++) {
-      const name = questionNames[idx];
-      const userVal = getFieldValue(name);
-      const correct = isAnswerCorrect(name, userVal);
-      if (!correct) {
-        errors.push({
-          num: idx + 1,
-          user: normalizeText(String(userVal)) === '' ? '(пусто)' : userVal,
-          correct: correctAnswersDisplay[idx]
-        });
+    let idx = 0;
+    const sections = [
+      { names: ['w1-1', 'w1-2', 'w1-3', 'w1-4', 'w1-5', 'w1-6', 'w1-7'], text: true, theme: sectionThemes[0] },
+      { names: ['g2-1', 'g2-2', 'g2-3', 'g2-4', 'g2-5', 'g2-6', 'g2-7'], text: false, theme: sectionThemes[1] },
+      { names: ['g3-1', 'g3-2', 'g3-3', 'g3-4', 'g3-5', 'g3-6'], text: false, theme: sectionThemes[2] },
+      { names: ['match4-1', 'match4-2', 'match4-3', 'match4-4', 'match4-5', 'match4-6'], text: false, theme: sectionThemes[3] },
+      { names: ['v5-1', 'v5-2', 'v5-3', 'v5-4', 'v5-5', 'v5-6', 'v5-7'], text: true, theme: sectionThemes[4] },
+      { names: ['v6-1', 'v6-2', 'v6-3', 'v6-4', 'v6-5', 'v6-6', 'v6-7'], text: true, alternatives: [['teen'], ['seventy', 'seventy-', 'seventy '], ['enty'], ['even'], ['nety'], ['forty', 'forty-', 'forty '], ['thirty', 'thirty-', 'thirty ']], theme: sectionThemes[5] },
+      { names: ['c7-1', 'c7-2', 'c7-3', 'c7-4', 'c7-5', 'c7-6', 'c7-7', 'c7-8', 'c7-9', 'c7-10'], text: false, theme: sectionThemes[6] },
+      { names: ['tf-1', 'tf-2', 'tf-3', 'tf-4', 'tf-5'], text: false, theme: sectionThemes[7] },
+      { names: ['matchR-1', 'matchR-2', 'matchR-3', 'matchR-4', 'matchR-5'], text: false, theme: sectionThemes[8] },
+      { names: ['rc-1', 'rc-2', 'rc-3', 'rc-4', 'rc-5'], text: true, alternatives: [['your'], ['how old'], ['his'], ['and'], ["where's", 'where is']], theme: sectionThemes[9] }
+    ];
+    for (let s = 0; s < sections.length; s++) {
+      const section = sections[s];
+      for (let i = 0; i < section.names.length; i++) {
+        const name = section.names[i];
+        const userVal = getFieldValue(name);
+        const correctVal = correctAnswersFlat[idx];
+        const correctDisplay = correctAnswersDisplay[idx];
+        const correctShort = correctAnswersShort[idx];
+        const isText = section.text;
+        let correct = false;
+        if (section.alternatives) {
+          const opts = section.alternatives[i];
+          correct = opts && opts.some(function (opt) { return normalizeText(userVal) === normalizeText(opt); });
+        } else {
+          correct = answersMatch(userVal, correctVal, isText);
+        }
+        if (!correct) {
+          errors.push({
+            num: idx + 1,
+            user: normalizeText(String(userVal)) === '' ? '(пусто)' : userVal,
+            correct: correctDisplay,
+            correctShort: correctShort,
+            theme: section.theme
+          });
+        }
+        idx++;
       }
     }
     return errors;
@@ -436,24 +529,39 @@
     if (errors.length > 0) {
       const numCol = 3;
       const userCol = 14;
-      const correctCol = 40;
+      const correctCol = 24;
       const sep = ' │ ';
       const headerNum = padRight('№', numCol);
       const headerUser = padRight('Ваш ответ', userCol);
       const headerCorrect = padRight('Правильно', correctCol);
-      telegramMsg += '\n\n<b>Ошибки</b>\n<pre>';
-      telegramMsg += '┌─────┬─────────────────┬───────────────────────────────────────────┐\n';
-      telegramMsg += '│' + sep + headerNum + sep + headerUser + sep + headerCorrect + ' │\n';
-      telegramMsg += '├─────┼─────────────────┼───────────────────────────────────────────┤\n';
+      const byTheme = {};
       errors.forEach(function (e) {
-        const num = padRight(e.num, numCol);
-        const user = padRight(escapeHtml(e.user).slice(0, userCol), userCol);
-        let correct = escapeHtml(e.correct);
-        if (correct.length > correctCol) correct = correct.slice(0, correctCol - 2) + '..';
-        correct = padRight(correct, correctCol);
-        telegramMsg += '│' + sep + num + sep + user + sep + correct + ' │\n';
+        if (!byTheme[e.theme]) byTheme[e.theme] = [];
+        byTheme[e.theme].push(e);
       });
-      telegramMsg += '└─────┴─────────────────┴───────────────────────────────────────────┘</pre>';
+      telegramMsg += '\n\n<b>Ошибки по темам</b>\n';
+      const themeOrder = sectionThemes.filter(function (t) { return byTheme[t]; });
+      themeOrder.forEach(function (theme) {
+        const list = byTheme[theme];
+        const useLongCorrect = theme === '1. Порядок слов в предложении' || theme === '8. Reading comprehension' || theme === '9. Reading comprehension';
+        const colCorrect = useLongCorrect ? 45 : correctCol;
+        const headerCorrectCur = padRight('Правильно', colCorrect);
+        telegramMsg += '\n<b>' + escapeHtml(theme) + '</b>\n<pre>';
+        telegramMsg += '┌─────┬─────────────────┬' + (new Array(colCorrect + 1).join('─')) + '┐\n';
+        telegramMsg += '│' + sep + headerNum + sep + headerUser + sep + headerCorrectCur + ' │\n';
+        telegramMsg += '├─────┼─────────────────┼' + (new Array(colCorrect + 1).join('─')) + '┤\n';
+        list.forEach(function (e) {
+          const num = padRight(e.num, numCol);
+          const user = padRight(escapeHtml(e.user).slice(0, userCol), userCol);
+          const correctText = useLongCorrect ? e.correct : (e.correctShort != null ? e.correctShort : e.correct);
+          let correct = escapeHtml(String(correctText));
+          if (correct.length > colCorrect) correct = correct.slice(0, colCorrect - 2) + '..';
+          correct = padRight(correct, colCorrect);
+          telegramMsg += '│' + sep + num + sep + user + sep + correct + ' │\n';
+        });
+        telegramMsg += '└─────┴─────────────────┴' + (new Array(colCorrect + 1).join('─')) + '┘';
+        telegramMsg += '</pre>\n';
+      });
     }
 
     const botToken = '8543757949:AAHkb7EeGKgHpNsH7DJN0sc3jgoM-3U4Ibg';
@@ -501,4 +609,19 @@
     const backdrop = confirmModal.querySelector('.modal-backdrop');
     if (backdrop) backdrop.addEventListener('click', hideModal);
   }
+
+  loadFormFromStorage();
+
+  const container = document.querySelector('.container');
+  if (container) {
+    container.addEventListener('input', function (e) {
+      if (e.target && (e.target.name === 'user-name' || questionNames.indexOf(e.target.name) !== -1)) scheduleSaveForm();
+    });
+    container.addEventListener('change', function (e) {
+      if (e.target && (e.target.name === 'user-name' || questionNames.indexOf(e.target.name) !== -1)) scheduleSaveForm();
+    });
+  }
+
+  const clearFormBtn = document.getElementById('clear-form-btn');
+  if (clearFormBtn) clearFormBtn.addEventListener('click', clearFormAndStorage);
 })();
